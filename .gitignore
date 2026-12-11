@@ -4,5 +4,8 @@ dist
 !.env.example
 .vercel
 *.tsbuildinfo
-
-.vercel
+*.csv
+*.dump
+*.backup
+backups/
+penny-backup*.json

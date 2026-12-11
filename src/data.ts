@@ -108,23 +108,3 @@ export function demoData(): Data {
     recurring: [],
   };
 }
-export async function allRows(table: string) {
-  if (!db) return [];
-  const rows: any[] = [];
-  for (let page = 0; ; page++) {
-    const { data, error } = await db
-      .from(table)
-      .select("*")
-      .order("id")
-      .range(page * 1000, page * 1000 + 999);
-    if (error) throw error;
-    rows.push(...data);
-    if (data.length < 1000) return rows;
-  }
-}
-export async function loadData(): Promise<Data> {
-  const [categories, expenses, budgets, recurring] = await Promise.all(
-    ["categories", "expenses", "budgets", "recurring"].map(allRows),
-  );
-  return { categories, expenses, budgets, recurring };
-}

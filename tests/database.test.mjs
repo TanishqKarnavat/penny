@@ -22,6 +22,64 @@ test("database enforces isolation and posts month-end recurrences once", async (
     );
     const category = (await db.query("select id from categories limit 1"))
       .rows[0].id;
+    await db.exec("reset role");
+    await db.exec(
+      await readFile(
+        new URL("../supabase/hybrid.sql", import.meta.url),
+        "utf8",
+      ),
+    );
+    await db.exec("set role authenticated");
+    const pull = async (cursor = 0) =>
+      (await db.query("select penny_changes(auth.uid(), $1) as page", [cursor]))
+        .rows[0].page;
+    const start = await pull();
+    assert.equal(start.changes.length, 8);
+    assert.deepEqual((await pull(start.cursor)).changes, []);
+    assert.ok(
+      (await db.query("select penny_database_bytes() as size")).rows[0].size >
+        0,
+    );
+    const id = crypto.randomUUID();
+    const entry = {
+      id,
+      title: "Offline test",
+      category_id: category,
+      amount: 2200,
+      date: "2026-01-03",
+      payment: "UPI",
+      note: "",
+    };
+    const write = async (before, after) =>
+      (
+        await db.query(
+          "select penny_write(auth.uid(),'expenses',$1,$2,$3) as ok",
+          [id, before, after],
+        )
+      ).rows[0].ok;
+    assert.equal(await write(null, entry), true);
+    const one = await pull(start.cursor);
+    assert.equal(one.changes.length, 1);
+    assert.equal(one.changes[0].row.amount, 2200);
+    assert.equal(await write(null, entry), true);
+    assert.deepEqual((await pull(one.cursor)).changes, []);
+    const edited = { ...entry, amount: 2300 };
+    assert.equal(await write(entry, edited), true);
+    assert.equal(await write(entry, { ...edited, amount: 2400 }), false);
+    assert.equal(await write(entry, null), false);
+    assert.equal(await write(edited, null), true);
+    assert.equal(await write(edited, null), true);
+    assert.equal(await write(edited, entry), false);
+    assert.deepEqual((await pull(one.cursor)).changes, [
+      { id, table: "expenses", row: null },
+    ]);
+    await assert.rejects(db.query("delete from penny_sync.latest"));
+    await assert.rejects(
+      db.query(
+        "select penny_write('22222222-2222-4222-8222-222222222222','expenses',$1,null,null)",
+        [id],
+      ),
+    );
     await db.query(
       `insert into recurring(title,user_id,amount,category_id,next_date,day_of_month) values ('Monthly test',auth.uid(),12345,$1,'2024-01-31',31)`,
       [category],
@@ -44,6 +102,7 @@ test("database enforces isolation and posts month-end recurrences once", async (
     await db.exec(
       `set request.jwt.claim.sub='22222222-2222-4222-8222-222222222222'; select initialize_tracker();`,
     );
+    assert.equal((await pull()).changes.length, 8);
     assert.equal(
       (await db.query("select count(*)::int n from expenses")).rows[0].n,
       0,
@@ -61,6 +120,7 @@ test("database enforces isolation and posts month-end recurrences once", async (
       ),
     );
     await db.exec("reset role; set role anon;");
+    await assert.rejects(db.query("select penny_changes(null,0)"));
     await assert.rejects(db.query("select * from expenses"));
   } finally {
     await db.close();

@@ -62,7 +62,6 @@ import {
   defaults,
   colors,
   demoData,
-  loadData,
   type Data,
   type Expense,
   type Category,
@@ -79,6 +78,19 @@ import "./style.css";
 import "./theme.css";
 import { ThemeToggle } from "./theme";
 import { Login, PasswordSettings } from "./auth";
+import { useJournal } from "./useJournal";
+import { Heatmap, Storage } from "./Panels";
+
+if ((import.meta as any).env.PROD && "serviceWorker" in navigator) {
+  void navigator.serviceWorker
+    .register("/sw.js")
+    .catch(() => console.warn("Offline app shell unavailable"));
+}
+const offlineKey = "penny-last-account";
+function readOffline() {
+  const id = localStorage.getItem(offlineKey);
+  return !navigator.onLine && id ? { user: { id }, offline: true } : null;
+}
 const Icons = {
   Utensils,
   ShoppingBag,
@@ -170,44 +182,71 @@ const empty: Data = {
   recurring: [],
 };
 function App() {
-  const [session, setSession] = useState<any>(null),
-    [authReady, setAuthReady] = useState(!db),
+  const [session, setSession] = useState<any>(readOffline),
+    [authReady, setAuthReady] = useState(!db || !!session),
     [demo, setDemo] = useState(!db),
-    [data, setData] = useState<Data>(empty),
+    [sample, setData] = useState<Data>(empty),
     [page, setPage] = useState("Overview"),
     [month, setMonth] = useState(dayKey().slice(0, 7)),
     [modal, setModal] = useState<{ type: string; item?: any } | null>(null),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
-    [loading, setLoading] = useState(true),
+    [sampleLoading, setLoading] = useState(true),
     [online, setOnline] = useState(navigator.onLine),
-    [lastSync, setLastSync] = useState(""),
     [search, setSearch] = useState(""),
     [filter, setFilter] = useState("all"),
     [allTime, setAllTime] = useState(false);
-  const request = useRef(0);
   const uid = session?.user.id;
   const live = !!db && !demo && !!uid;
+  const tracker = useJournal(live ? uid : undefined);
+  const data = demo ? sample : tracker.data;
+  const loading = demo ? sampleLoading : !tracker.state.checked;
+  const pending = tracker.state.queue.length;
+  const review = tracker.state.queue.some((e) => e.problem);
+  const syncStatus = review
+    ? "Review changes"
+    : pending
+      ? pending + " pending"
+      : !online
+        ? "Offline"
+        : tracker.issue
+          ? "Sync paused"
+          : tracker.syncing
+            ? "Syncing…"
+            : !tracker.state.checked
+              ? "Connecting…"
+              : "Synced " +
+                new Date(tracker.state.checked).toLocaleTimeString("en-IN", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                });
   useEffect(() => {
     if (!db) return;
-    db.auth.getSession().then(({ data, error }) => {
-      if (error) setError(error.message);
-      setSession(data.session);
-      setAuthReady(true);
-    });
     const {
       data: { subscription },
-    } = db.auth.onAuthStateChange((_event, s) => {
-      setSession(s);
+    } = db.auth.onAuthStateChange((event, s) => {
+      if (s) localStorage.setItem(offlineKey, s.user.id);
+      else if (event === "SIGNED_OUT") localStorage.removeItem(offlineKey);
+      setSession(s ?? readOffline());
       setAuthReady(true);
     });
-    return () => subscription.unsubscribe();
+    const reconnect = () => {
+      void db!.auth.getSession().then(({ data }) => {
+        if (data.session) setSession(data.session);
+        else setSession((prev: any) => (prev?.offline ? null : prev));
+      });
+    };
+    window.addEventListener("online", reconnect);
+    return () => {
+      subscription.unsubscribe();
+      window.removeEventListener("online", reconnect);
+    };
   }, []);
   useEffect(() => {
     if (!demo) {
       setData(empty);
-      setLastSync("");
+      setError("");
       setModal(null);
     }
   }, [uid, demo]);
@@ -220,97 +259,18 @@ function App() {
       window.removeEventListener("offline", on);
     };
   }, []);
-  async function refresh() {
-    if (!live) return;
-    const n = ++request.current;
-    try {
-      const { error: recError } = await db!.rpc("post_due_recurring");
-      if (recError) throw recError;
-      const next = await loadData();
-      if (n === request.current) {
-        setData(next);
-        setLastSync(
-          new Date().toLocaleTimeString("en-IN", {
-            hour: "2-digit",
-            minute: "2-digit",
-          }),
-        );
-        setError("");
-      }
-    } catch (e: any) {
-      if (n === request.current) setError(e.message);
-    } finally {
-      if (n === request.current) setLoading(false);
-    }
-  }
   useEffect(() => {
-    request.current++;
-    setLoading(true);
-    if (demo) {
-      try {
-        setData(
-          JSON.parse(localStorage.getItem("penny-demo-v1") || "null") ||
-            demoData(),
-        );
-      } catch {
-        setData(demoData());
-      }
-      setLoading(false);
-      return;
+    if (!demo) return;
+    try {
+      setData(
+        JSON.parse(localStorage.getItem("penny-demo-v1") || "null") ||
+          demoData(),
+      );
+    } catch {
+      setData(demoData());
     }
-    if (!live) {
-      setLoading(false);
-      return;
-    }
-    let stopped = false;
-    (async () => {
-      try {
-        const { error } = await db!.rpc("initialize_tracker");
-        if (error) throw error;
-        if (!stopped) await refresh();
-      } catch (e: any) {
-        if (!stopped) {
-          setError(e.message);
-          setLoading(false);
-        }
-      }
-    })();
-    // Realtime delivers changes immediately. Only poll frequently while disconnected.
-    let realtimeReady = false;
-    let lastCheck = Date.now();
-    const focus = () => {
-      if (
-        stopped ||
-        document.visibilityState !== "visible" ||
-        !navigator.onLine
-      )
-        return;
-      lastCheck = Date.now();
-      void refresh();
-    };
-    const timer = setInterval(() => {
-      if (!realtimeReady || Date.now() - lastCheck >= 300000) focus();
-    }, 15000);
-    window.addEventListener("focus", focus);
-    window.addEventListener("online", focus);
-    document.addEventListener("visibilitychange", focus);
-    const channel = db!
-      .channel("tracker-" + uid)
-      .on("postgres_changes", { event: "*", schema: "public" }, focus)
-      .subscribe((status) => {
-        realtimeReady = status === "SUBSCRIBED";
-        if (realtimeReady) focus();
-      });
-    return () => {
-      stopped = true;
-      request.current++;
-      clearInterval(timer);
-      window.removeEventListener("focus", focus);
-      window.removeEventListener("online", focus);
-      document.removeEventListener("visibilitychange", focus);
-      db!.removeChannel(channel);
-    };
-  }, [uid, demo]);
+    setLoading(false);
+  }, [demo]);
   useEffect(() => {
     if (demo && !loading) {
       try {
@@ -333,16 +293,8 @@ function App() {
     setError("");
     try {
       if (live) {
-        if (!navigator.onLine)
-          throw new Error(
-            "You’re offline. Reconnect before saving so your devices stay in sync.",
-          );
-        const q = remove
-          ? db!.from(table).delete().eq("id", record.id)
-          : db!.from(table).upsert({ ...record, user_id: uid });
-        const { error } = await q;
-        if (error) throw error;
-        await refresh();
+        const original = modal?.item ?? null;
+        await tracker.save(table, record, remove, original);
       } else {
         setData((prev) => ({
           ...prev,
@@ -352,7 +304,15 @@ function App() {
         }));
       }
       setModal(null);
-      setNotice(remove ? "Deleted successfully" : "Saved successfully");
+      setNotice(
+        live
+          ? online
+            ? "Saved on this device"
+            : "Saved offline · sync pending"
+          : remove
+            ? "Deleted successfully"
+            : "Saved successfully",
+      );
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -525,7 +485,7 @@ function App() {
             <div>
               {demo ? "Demo workspace" : "My account"}
               <small>
-                {demo ? "Explore at your own pace" : "Account & sync"}
+                {demo ? "Explore at your own pace" : "Storage & sync"}
               </small>
             </div>
             <Icon name="Settings2" size={18} />
@@ -551,15 +511,7 @@ function App() {
                 }
                 size={17}
               />
-              <span>
-                {demo
-                  ? "Demo · this browser only"
-                  : online
-                    ? lastSync
-                      ? "Synced " + lastSync
-                      : "Connecting…"
-                    : "Offline · viewing only"}
-              </span>
+              <span>{demo ? "Demo · this browser only" : syncStatus}</span>
             </button>
             <ThemeToggle />
           </div>
@@ -585,7 +537,11 @@ function App() {
               )}
             </div>
           )}
-          <section className="heading">
+          <section
+            className={
+              page === "Insights" ? "heading insights-heading" : "heading"
+            }
+          >
             <div>
               <p className="eyebrow">MAKE ROOM FOR WHAT MATTERS</p>
               <h1>
@@ -613,6 +569,7 @@ function App() {
             </div>
             <button
               className="primary"
+              disabled={loading}
               onClick={() => setModal({ type: "expense" })}
             >
               <Icon name="Plus" size={19} />
@@ -624,6 +581,17 @@ function App() {
               {error}
               <button aria-label="Dismiss error" onClick={() => setError("")}>
                 ×
+              </button>
+            </div>
+          )}
+          {live && (review || tracker.issue || (!online && loading)) && (
+            <div className="sync-warning" role="status">
+              {review
+                ? "A change needs review. Both versions are saved separately."
+                : tracker.issue ||
+                  "Reconnect to download your history for the first time."}
+              <button onClick={() => setModal({ type: "account" })}>
+                Storage & sync
               </button>
             </div>
           )}
@@ -662,6 +630,7 @@ function App() {
             <div className="empty">Loading your spending…</div>
           ) : (
             <>
+              {page === "Insights" && <Heatmap month={month} data={data} />}
               {["Overview", "Insights"].includes(page) && (
                 <>
                   <section className="stats">
@@ -688,7 +657,9 @@ function App() {
                         Monthly budget
                         <button
                           aria-label="Edit monthly budget"
-                          onClick={() => setModal({ type: "budget" })}
+                          onClick={() =>
+                            setModal({ type: "budget", item: budget })
+                          }
                         >
                           <Icon name="Pencil" size={17} />
                         </button>
@@ -1227,16 +1198,16 @@ function App() {
           onError={setError}
           live={live}
           email={session?.user.email}
+          tracker={tracker}
           onExport={exportCSV}
           onSignout={async () => {
-            if (db) {
-              const { error } = await db.auth.signOut({ scope: "local" });
-              if (error) {
-                setError(error.message);
-                return;
-              }
-              setData(empty);
+            try {
+              await tracker.signout();
+              localStorage.removeItem(offlineKey);
+              setSession(null);
               setDemo(false);
+            } catch (e: any) {
+              setError(e.message);
             }
           }}
         />
@@ -1257,6 +1228,7 @@ function Modal({
   email,
   onExport,
   onSignout,
+  tracker,
 }: any) {
   const item = modal.item;
   const type = modal.type;
@@ -1330,7 +1302,7 @@ function Modal({
         await onSave("categories", { id, name: title.trim(), icon, color });
       } else if (type === "budget") {
         await onSave("budgets", {
-          id: data.budgets.find((b: any) => b.month === month)?.id || id,
+          id,
           month,
           amount: moneyToPaise(amount),
         });
@@ -1390,16 +1362,16 @@ function Modal({
           <div className="account">
             <p className="account-email">
               {live
-                ? email
+                ? email || "Offline account"
                 : "Cloud sync is not active. This demo is stored only in this browser."}
             </p>
-            {live && <PasswordSettings email={email} />}
-            {live && (
-              <p className="storage-info">
-                Your expenses, budgets, categories and recurring payments are
-                saved in Supabase. Export your expenses for a separate backup.
-              </p>
+            {error && (
+              <div role="alert" className="error">
+                {error}
+              </div>
             )}
+            <Storage tracker={tracker} data={data} live={live} />
+            {live && email && <PasswordSettings email={email} />}
             <details className="iphone-install">
               <summary>Add Penny to your iPhone</summary>
               <p>
@@ -1413,7 +1385,11 @@ function Modal({
               Export all expenses
             </button>
             {live && (
-              <button className="text-button" onClick={onSignout}>
+              <button
+                className="text-button"
+                disabled={!navigator.onLine}
+                onClick={onSignout}
+              >
                 Sign out on this device
               </button>
             )}
