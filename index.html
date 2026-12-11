@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#183f36" />
+    <meta name="apple-mobile-web-app-title" content="Penny" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/penny.svg" />
+    <meta
+      name="description"
+      content="Your spending, beautifully understood. Track expenses, explore patterns, and keep your history."
+    />
+    <title>Penny · Your spending, understood</title>
+    <style>
+      html[data-theme="dark"] {
+        color-scheme: dark;
+        background: #101915;
+      }
+    </style>
+    <script>
+      // Apply the theme before the app bundle loads to avoid a bright flash.
+      (() => {
+        let saved;
+        try {
+          saved = localStorage.getItem("penny-theme");
+        } catch {}
+        const dark = saved
+          ? saved === "dark"
+          : matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        document.querySelector('meta[name="theme-color"]').content = dark
+          ? "#101915"
+          : "#183f36";
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
