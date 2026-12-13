@@ -1,36 +1,55 @@
 # Penny
 
-A responsive, INR-only personal spending tracker. React + TypeScript + Vite, Supabase Auth/Postgres, Vercel hosting.
+Penny is a personal expense tracker for Indian rupees. Log a purchase on your phone, review the month on your laptop, and see which categories account for the most spending. You can use it without connecting a bank account or tracking income.
 
-## Run
+## What you can do
 
-`npm install`, then `npm run dev`. `npm run build` checks TypeScript and creates `dist`. `npm test` checks money parsing, historical month filtering, aggregation, and safe CSV serialization.
+- **Record a purchase** with its amount, date, category, payment method and an optional note. Penny stores amounts in paise.
+- **Explore your spending** with category breakdowns, monthly trends and a yearly heatmap. Select a day to see the purchases behind the total.
+- **Plan for regular costs** with a monthly budget and recurring expenses. Penny adds due entries when you open or refresh it online.
+- **Make it yours** with custom categories, icons, colours and dark mode.
+- **Look back** by searching across all months or exporting your expense history as a CSV.
 
-Without the Supabase environment variables, the app clearly runs as a browser-local **sample workspace**. This is not cross-device storage and must not be used as the only copy of real financial records. Demo data never transfers into a cloud account automatically.
+## How offline use works
 
-## Activate private cloud sync
+Once you've signed in and synced online, you can record expenses without a connection. For example, log ₹80 for a ride while you're offline. Penny saves it on that device and sends it to your Supabase project when you reopen the app online. Your laptop then downloads the change.
 
-1. For a new Supabase project, run `supabase/schema.sql`, then `supabase/hybrid.sql` once in the SQL editor. For an existing pre-hybrid installation, back up all four tables and apply only `supabase/hybrid.sql` in a single transaction before deploying. This adds change tracking, conditional writes and a read-only database size function. Existing tracker rows keep their IDs and values.
-2. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Vercel for production. Use the public publishable/anon key, **never** the service-role or secret key. For local development, copy `.env.example` to `.env.local` and set the same values.
-3. In Supabase Authentication URL Configuration, set Site URL to the Vercel production URL and allow that URL as an email redirect destination. Add `http://127.0.0.1:5173` for local development if needed. Enable email authentication and configure production email delivery.
-4. In Supabase Auth, provision the owner account and turn off **Allow new users to sign up**. Penny requests email links for existing accounts only. Redeploy on Vercel and sign in with the same account on phone and laptop.
-5. Verify with two separate browser sessions: add/edit an expense on one and observe it on the other; then sign in to a second account and confirm that the first account's records cannot be read or changed.
+Open **My account → Storage & sync** to see pending changes, review conflicts or check storage use. Wait for pending changes to reach zero before clearing browser data or switching devices.
 
-## Behavior
+## Try the demo
 
-- Expenses store integer paise, user-selected calendar dates, payment method, category, and notes. Records have no expiry. Search all history to retrieve old years; the normal view filters by selected month.
-- Custom categories include 16 icons and 8 colors. A used category must be reassigned before deletion. Each month has one optional total budget.
-- Sign in with email and password. For first use or password recovery, open a one-time email link in the intended browser. While signed in, open My account → Set or change password. Passwords go directly to Supabase Auth. Signing out affects the current session only.
-- On iPhone, open the production site in Safari → Share → Add to Home Screen → Open as Web App → Add. Launch Penny from its icon and sign in online. Wait for Storage & sync to show offline access ready. Run `npm run icons` when the source logo changes.
-- Each signed-in device downloads history once, then reads changed records and deleted IDs using an account-scoped cursor. Supabase holds the complete shared history. A private index keeps one revision per record ID, including deleted IDs. Realtime, focus and reconnect trigger checks. The foreground fallback checks every five minutes while subscribed and once a minute when Realtime is disconnected.
-- IndexedDB holds one account-specific copy and a durable queue. Pending edits stay on this device until synced. Keep Penny open online to finish syncing. Resolve conflicts from My account before signing out. Sign-out clears the synced device copy. Browser storage can be evicted or cleared and is accessible to someone with access to the unlocked browser profile. Use only on trusted devices.
-- Production builds cache public app files for offline launch. The service worker ignores API traffic and links with query parameters. Use `npm run build` and `npx vite preview` for offline testing. The development server does not register a worker.
-- Insights includes a monthly and yearly spending heatmap with a daily breakdown. My account shows the project database size against the Free plan's 500 MB allowance. The local estimate uses JSON bytes for the journal, excluding browser overhead and app files.
-- Monthly recurring entries are posted transactionally when the signed-in app loads/refreshes. Row locking and unique recurrence dates prevent duplicates across devices. Missed months are caught up, including month-end clamping (January 31 → February 28 → March 31). There is no unattended background scheduler. Paused schedules can be resumed with a new next due date to skip old periods.
-- CSV exports include all expenses across all dates. Keep regular exports/backups and maintain the hosting/database account; application retention does not replace provider backups.
+With Node.js and npm installed, run the following in a fresh checkout without Supabase environment variables.
 
-## Deployment
+```sh
+npm ci
+npm run dev
+```
 
-`vercel deploy --prod` uses `vercel.json`. Supabase setup and multi-device authentication tests must be complete before claiming production sync is ready.
+Open the local address printed by Vite. The demo uses sample data saved in that browser. Demo entries stay separate from a signed-in account.
 
-No income tracking, bank connections, or AI services are used.
+## Run your own private tracker
+
+Penny uses React, TypeScript, Vite and Recharts. IndexedDB stores the device copy. Supabase handles authentication, PostgreSQL storage and live updates.
+
+1. Create your own Supabase project. In the SQL editor, run `supabase/schema.sql` followed by `supabase/hybrid.sql` once each. If you already installed the original schema, back up the four tracker tables and apply only `supabase/hybrid.sql` in one transaction.
+2. Enable email authentication, create your owner account in Supabase Auth and turn off **Allow new users to sign up** for a personal deployment. Penny sends sign-in links to existing accounts only.
+3. Copy `.env.example` to `.env.local`. Set `VITE_SUPABASE_URL` to your project URL and `VITE_SUPABASE_ANON_KEY` to your publishable or legacy anon key. Vite exposes these values to the browser. Keep secret and service-role keys out of the frontend and Git.
+4. Deploy the project on Vercel with the same two environment variables. Set the Supabase Auth Site URL and allowed redirects to your deployment URL. Allow `http://127.0.0.1:5173` for local development if needed.
+5. Sign in on both devices with the same account. Add a test expense on one and confirm it appears on the other. You can set or change your password under **My account**.
+
+### Install on iPhone
+
+Open your deployment in Safari, tap **Share → Add to Home Screen**, enable **Open as Web App** if shown, and tap **Add**. Launch Penny from its icon while online and wait for **Offline access ready**.
+
+### Privacy and backups
+
+Use Penny on trusted devices. Someone with access to an unlocked browser profile may be able to read its local records. Supabase stores the shared history. Keep independent database backups. The CSV export covers expenses only and omits budgets and recurring schedules.
+
+## Development
+
+| Command | Purpose |
+| --- | --- |
+| `npm test` | Run tests for amounts, authentication, data isolation, sync, offline caching and charts |
+| `npm run build` | Type-check and create the production build with its service worker |
+| `npx vite preview` | Preview the build locally and test offline launch |
+| `npm run icons` | Regenerate app icons after editing the logo |
