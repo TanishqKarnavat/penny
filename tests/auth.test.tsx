@@ -58,7 +58,7 @@ test("password sign-in preserves spaces and never sends a link on failure", asyn
     password: " lemon tea ",
   });
   expect(auth.signInWithOtp).not.toHaveBeenCalled();
-  press("New or forgot your password? Use an email link");
+  press("Forgot your password? Use an email link");
   expect(screen.queryByLabelText("Password")).toBeNull();
   auth.signInWithOtp.mockResolvedValue({
     error: { code: "over_email_send_rate_limit" },
@@ -68,6 +68,10 @@ test("password sign-in preserves spaces and never sends a link on failure", asyn
     expect(screen.getByRole("alert").textContent).toContain("email limit"),
   );
   expect(auth.signInWithOtp).toHaveBeenCalledTimes(1);
+  expect(auth.signInWithOtp).toHaveBeenCalledWith({
+    email: address,
+    options: { emailRedirectTo: window.location.origin, shouldCreateUser: false },
+  });
 });
 test("rejected password update never reports success", async () => {
   auth.updateUser.mockResolvedValue({

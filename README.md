@@ -13,7 +13,7 @@ Without the Supabase environment variables, the app clearly runs as a browser-lo
 1. For a new Supabase project, run `supabase/schema.sql`, then `supabase/hybrid.sql` once in the SQL editor. For an existing pre-hybrid installation, back up all four tables and apply only `supabase/hybrid.sql` in a single transaction before deploying. This adds change tracking, conditional writes and a read-only database size function. Existing tracker rows keep their IDs and values.
 2. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Vercel for production. Use the public publishable/anon key, **never** the service-role or secret key. For local development, copy `.env.example` to `.env.local` and set the same values.
 3. In Supabase Authentication URL Configuration, set Site URL to the Vercel production URL and allow that URL as an email redirect destination. Add `http://127.0.0.1:5173` for local development if needed. Enable email authentication and configure production email delivery.
-4. Redeploy on Vercel. Sign in with the same email on phone and laptop. New accounts start empty with default categories.
+4. In Supabase Auth, provision the owner account and turn off **Allow new users to sign up**. Penny requests email links for existing accounts only. Redeploy on Vercel and sign in with the same account on phone and laptop.
 5. Verify with two separate browser sessions: add/edit an expense on one and observe it on the other; then sign in to a second account and confirm that the first account's records cannot be read or changed.
 
 ## Behavior

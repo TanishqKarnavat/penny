@@ -185,7 +185,7 @@ export function Login({ onDemo }: { onDemo: () => void }) {
       const result = useLink
         ? await db.auth.signInWithOtp({
             email: address,
-            options: { emailRedirectTo: window.location.origin },
+            options: { emailRedirectTo: window.location.origin, shouldCreateUser: false },
           })
         : await db.auth.signInWithPassword({
             email: address,
@@ -275,7 +275,7 @@ export function Login({ onDemo }: { onDemo: () => void }) {
           {useLink ? <KeyRound size={16} /> : <Mail size={16} />}
           {useLink
             ? "Use a password"
-            : "New or forgot your password? Use an email link"}
+            : "Forgot your password? Use an email link"}
         </button>
         <button
           type="button"
