@@ -5,6 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import {
   journal,
   enqueue,
+  attachExpenses,
   syncJournal,
   visibleData,
   resolveEdit,
@@ -21,7 +22,7 @@ test("two local journals sync via PostgreSQL, catch up, retry and resolve concur
       grant usage on schema auth,public to authenticated;
       create function auth.uid() returns uuid language sql stable as $$ select '${user}'::uuid $$;
       insert into auth.users values (auth.uid());`);
-    for (const name of ["schema", "hybrid"]) {
+    for (const name of ["schema", "hybrid", "trackers"]) {
       await db.exec(
         (await readFile("supabase/" + name + ".sql", "utf8")).replace(
           /alter publication supabase_realtime[^;]+;/,
@@ -103,6 +104,28 @@ test("two local journals sync via PostgreSQL, catch up, retry and resolve concur
     const other = await device("laptop");
     expect(other.cloud.expenses).toHaveLength(1);
     expect((await remote.changes(other.cursor)).changes).toHaveLength(0);
+    const trip = { id: crypto.randomUUID(), name: "Weekend", budget: 500000 };
+    await enqueue("phone", "trackers", trip, false, null);
+    const tagged = await attachExpenses("phone", saved.cloud.expenses, trip.id);
+    expect(visibleData(tagged).expenses).toHaveLength(1);
+    await device("phone");
+    const mirrored = await device("laptop");
+    expect(mirrored.cloud.trackers[0].name).toBe("Weekend");
+    expect(mirrored.cloud.expenses).toHaveLength(1);
+    expect(mirrored.cloud.expenses[0].tracker_id).toBe(trip.id);
+    expect(mirrored.cloud.expenses[0].amount).toBe(4200);
+    await expect(
+      db.query("delete from trackers where id=$1", [trip.id]),
+    ).rejects.toThrow();
+    await enqueue(
+      "laptop",
+      "expenses",
+      { ...entry, tracker_id: null },
+      false,
+      mirrored.cloud.expenses[0],
+    );
+    await device("laptop");
+    await device("phone");
     await enqueue(
       "laptop",
       "expenses",

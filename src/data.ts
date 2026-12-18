@@ -7,7 +7,14 @@ export type Category = {
   color: string;
   user_id?: string;
 };
+export type Tracker = {
+  id: string;
+  name: string;
+  budget: number | null;
+  user_id?: string;
+};
 export type Expense = {
+  tracker_id?: string | null;
   id: string;
   title: string;
   amount: number;
@@ -36,6 +43,7 @@ export type Recurring = {
 };
 export type Data = {
   categories: Category[];
+  trackers: Tracker[];
   expenses: Expense[];
   budgets: Budget[];
   recurring: Recurring[];
@@ -86,6 +94,7 @@ export function demoData(): Data {
   ];
   return {
     categories: cats,
+    trackers: [],
     expenses: Array.from({ length: 40 }, (_, i) => {
       const d = new Date(
         now.getFullYear(),

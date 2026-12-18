@@ -309,6 +309,15 @@ export function Storage({
                   ? [
                       "title" in r ? r.title : "name" in r ? r.name : r.month,
                       "amount" in r ? fmt(r.amount) : "",
+                      "budget" in r
+                        ? r.budget
+                          ? fmt(r.budget)
+                          : "No budget"
+                        : "",
+                      "date" in r
+                        ? (data.trackers.find((t) => t.id === r.tracker_id)
+                            ?.name ?? "No tracker")
+                        : "",
                       "date" in r ? r.date : "",
                       "note" in r ? r.note : "",
                       "category_id" in r

@@ -1,4 +1,4 @@
-import type { Data } from "./data";
+import type { Data, Expense } from "./data";
 
 type Table = keyof Data;
 export type Row = Data[Table][number];
@@ -15,7 +15,13 @@ export type Journal = {
   checked: number;
 };
 export const fresh = (): Journal => ({
-  cloud: { categories: [], expenses: [], recurring: [], budgets: [] },
+  cloud: {
+    trackers: [],
+    categories: [],
+    expenses: [],
+    recurring: [],
+    budgets: [],
+  },
   queue: [],
   cursor: 0,
   checked: 0,
@@ -54,6 +60,11 @@ export async function journal(uid: string, edit?: (j: Journal) => void) {
     req.onsuccess = () => {
       try {
         j = req.result ?? fresh();
+        // Older clients could advance past a tracker change they didn't understand.
+        if (!j.cloud.trackers) {
+          j.cloud.trackers = [];
+          j.cursor = 0;
+        }
         if (edit) {
           edit(j);
           store.put(j, uid);
@@ -122,6 +133,37 @@ export function enqueue(
       original,
       row: remove ? null : record,
     });
+  });
+}
+export function attachExpenses(
+  uid: string,
+  items: Expense[],
+  tracker_id: string,
+) {
+  return journal(uid, (j) => {
+    const data = visibleData(j);
+    if (!data.trackers.some((t) => t.id === tracker_id))
+      throw Error("Tracker unavailable. Reopen Trackers.");
+    const current = new Map(data.expenses.map((e) => [e.id, e]));
+    for (const item of items) {
+      const original = current.get(item.id);
+      if (
+        !original ||
+        original.tracker_id ||
+        JSON.stringify(original) !== JSON.stringify(item)
+      )
+        throw Error(
+          "An expense changed. Refresh your selection and try again.",
+        );
+      current.delete(item.id);
+      j.queue.push({
+        key: crypto.randomUUID(),
+        table: "expenses",
+        id: item.id,
+        original,
+        row: { ...original, tracker_id },
+      });
+    }
   });
 }
 export function resolveEdit(uid: string, key: string, keepLocal: boolean) {

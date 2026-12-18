@@ -1,0 +1,180 @@
+.trip-grid,
+.trip-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+  gap: 20px;
+}
+.trip-card,
+.trip-start,
+.trip-summary {
+  padding: 24px;
+}
+.trip-card {
+  display: block;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.trip-card:hover {
+  border-color: var(--curve);
+}
+.trip-start {
+  text-align: center;
+  padding-block: 52px;
+}
+.trip-start p,
+.trip-detail p {
+  color: var(--subtle, #51675b);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.trip-start p {
+  max-width: 400px;
+  margin: 12px auto 24px;
+}
+.trip-start svg {
+  color: var(--curve);
+  margin-bottom: 16px;
+}
+.trip-title,
+.trip-actions,
+.trip-row,
+.trip-spend > div,
+.trip-share {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+.trip-title b,
+.trip-row > span:not(.trip-check) {
+  flex: 1;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.trip-title svg {
+  flex: none;
+  color: var(--curve);
+}
+.trip-spend {
+  margin: 0 0 16px;
+}
+.trip-card .trip-spend {
+  margin-top: 24px;
+}
+.trip-spend > strong {
+  display: block;
+  font-size: 30px;
+  letter-spacing: -1px;
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+.trip-spend > div,
+.trip-actions {
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.trip-spend progress {
+  width: 100%;
+  height: 10px;
+  accent-color: var(--curve);
+  margin: 12px 0 8px;
+}
+.trip-spend progress.over {
+  accent-color: #d97651;
+}
+.trip-summary {
+  margin: 10px 0 20px;
+}
+.trip-detail h2,
+.trip-detail h3 {
+  font-size: 17px;
+  margin: 0;
+}
+.trip-share {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  font-size: 14px;
+  margin-top: 14px;
+  overflow-wrap: anywhere;
+}
+.trip-share .progress {
+  margin: 0;
+}
+.trip-actions button {
+  font-weight: 600;
+  min-height: 44px;
+  font-size: 14px;
+}
+.trip-detail .card .trip-actions,
+.trip-row {
+  padding: 16px 22px;
+}
+.trip-row {
+  width: 100%;
+  border-top: 1px solid var(--control-border);
+  font-size: 15px;
+  text-align: left;
+}
+.trip-row small {
+  display: block;
+  margin-top: 4px;
+  color: var(--subtle, #597263);
+}
+.trip-row:hover,
+.trip-row[aria-pressed="true"] {
+  background: var(--control-hover);
+}
+.trip-check {
+  border: 1px solid var(--curve);
+  width: 21px;
+  height: 21px;
+  text-align: center;
+  border-radius: 6px;
+}
+.trip-picker {
+  padding: 0 20px 18px;
+  display: grid;
+  gap: 10px;
+}
+.trip-picker input {
+  width: 100%;
+  font-size: 16px;
+}
+.pick-list {
+  max-height: 46vh;
+  overflow: auto;
+}
+.heading h1 {
+  overflow-wrap: anywhere;
+}
+.heading > div {
+  min-width: 0;
+}
+.sidebar {
+  overflow-y: auto;
+}
+@media (max-width: 650px) {
+  .mobile-nav button {
+    min-width: 0;
+    flex: 1;
+    font-size: clamp(9px, 2.45vw, 11px);
+    padding-inline: 0;
+  }
+  .trip-detail .card .trip-actions,
+  .trip-row,
+  .trip-summary {
+    padding: 14px;
+  }
+  .trip-row {
+    font-size: 14px;
+  }
+  .trip-detail .secondary {
+    padding: 8px 10px;
+  }
+  .trip-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trip-detail .trip-actions {
+    gap: 6px;
+  }
+}

@@ -29,6 +29,12 @@ test("database enforces isolation and posts month-end recurrences once", async (
         "utf8",
       ),
     );
+    await db.exec(
+      (await readFile("supabase/trackers.sql", "utf8")).replace(
+        /alter publication supabase_realtime[^;]+;/,
+        "",
+      ),
+    );
     await db.exec("set role authenticated");
     const pull = async (cursor = 0) =>
       (await db.query("select penny_changes(auth.uid(), $1) as page", [cursor]))
@@ -99,8 +105,20 @@ test("database enforces isolation and posts month-end recurrences once", async (
       )
     ).rows.map((x) => x.date);
     assert.deepEqual(dates, ["2024-01-31", "2024-02-29", "2024-03-31"]);
+    const trip = (
+      await db.query(
+        "insert into trackers(name,user_id) values ('Trip',auth.uid()) returning id",
+      )
+    ).rows[0].id;
     await db.exec(
       `set request.jwt.claim.sub='22222222-2222-4222-8222-222222222222'; select initialize_tracker();`,
+    );
+    assert.equal((await db.query("select * from trackers")).rows.length, 0);
+    await assert.rejects(
+      db.query(
+        "insert into expenses(title,user_id,amount,date,category_id,tracker_id) select 'Other',auth.uid(),100,current_date,id,$1 from categories limit 1",
+        [trip],
+      ),
     );
     assert.equal((await pull()).changes.length, 8);
     assert.equal(

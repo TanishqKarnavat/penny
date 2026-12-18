@@ -4,6 +4,44 @@ import { test, expect, vi } from "vitest";
 import { render, fireEvent } from "@testing-library/react";
 import { Heatmap, Storage } from "../src/Panels";
 import { fresh } from "../src/journal";
+import { TrackerPage } from "../src/TrackerPage";
+test("trackers span months and accept unassigned purchases once", async () => {
+  const data = fresh().cloud;
+  const trip = { id: "trip", name: "Weekend", budget: 10000 };
+  data.trackers = [trip];
+  data.categories = [
+    { id: "c", name: "Travel", icon: "Plane", color: "#123456" },
+  ];
+  data.expenses = ["2026-11-30", "2026-12-01", "2026-12-02"].map((date, i) => ({
+    date,
+    id: String(i),
+    category_id: "c",
+    title: "Ride " + i,
+    amount: 6000,
+    payment: "Cash",
+    note: "",
+    tracker_id: i < 2 ? trip.id : null,
+  }));
+  const attach = vi.fn(async () => {});
+  const app = render(
+    <TrackerPage
+      data={data}
+      active={trip}
+      select={vi.fn()}
+      edit={vi.fn()}
+      attach={attach}
+      busy={false}
+    />,
+  );
+  expect(app.getByText("₹20 over")).toBeTruthy();
+  fireEvent.click(app.getByText("Add existing"));
+  expect(app.queryByText("Ride 0")).toBeNull();
+  fireEvent.click(app.getByText("Ride 2"));
+  fireEvent.click(app.getByText("Add 1 selected · ₹60"));
+  expect(attach).toHaveBeenCalledWith([data.expenses[2]]);
+  await app.findByText("Add existing");
+  app.unmount();
+});
 vi.mock("../src/data", () => ({
   db: { rpc: async () => ({ data: 12200000, error: null }) },
 }));

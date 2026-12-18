@@ -5,6 +5,7 @@ Penny is a personal expense tracker for Indian rupees. Log a purchase on your ph
 ## What you can do
 
 - **Record a purchase** with its amount, date, category, payment method and an optional note. Penny stores amounts in paise.
+- **Track trips and projects** with a separate budget across dates. Open Trackers, create a tracker and choose Add existing to group past purchases. Each expense still counts once in its original month.
 - **Explore your spending** with category breakdowns, monthly trends and a yearly heatmap. Select a day to see the purchases behind the total.
 - **Plan for regular costs** with a monthly budget and recurring expenses. Penny adds due entries when you open or refresh it online.
 - **Make it yours** with custom categories, icons, colours and dark mode.
@@ -31,7 +32,7 @@ Open the local address printed by Vite. The demo uses sample data saved in that 
 
 Penny uses React, TypeScript, Vite and Recharts. IndexedDB stores the device copy. Supabase handles authentication, PostgreSQL storage and live updates.
 
-1. Create your own Supabase project. In the SQL editor, run `supabase/schema.sql` followed by `supabase/hybrid.sql` once each. If you already installed the original schema, back up the four tracker tables and apply only `supabase/hybrid.sql` in one transaction.
+1. Create your own Supabase project. In the SQL editor, run `supabase/schema.sql`, `supabase/hybrid.sql` and `supabase/trackers.sql` in order, once each. For an existing installation, back up the database first and apply only the missing scripts in order.
 2. Enable email authentication, create your owner account in Supabase Auth and turn off **Allow new users to sign up** for a personal deployment. Penny sends sign-in links to existing accounts only.
 3. Copy `.env.example` to `.env.local`. Set `VITE_SUPABASE_URL` to your project URL and `VITE_SUPABASE_ANON_KEY` to your publishable or legacy anon key. Vite exposes these values to the browser. Keep secret and service-role keys out of the frontend and Git.
 4. Deploy the project on Vercel with the same two environment variables. Set the Supabase Auth Site URL and allowed redirects to your deployment URL. Allow `http://127.0.0.1:5173` for local development if needed.

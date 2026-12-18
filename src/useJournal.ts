@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { db, type Data } from "./data";
+import { db, type Data, type Expense } from "./data";
+import { attachExpenses } from "./journal";
 import {
   journal,
   clearSynced,
@@ -27,7 +28,7 @@ function remote(uid: string): Remote {
         if (error.code === "23505")
           return "This name or month is already used. Keep the cloud version and edit that record.";
         if (error.code === "23503")
-          return "A related category is missing or still in use. Check your categories and retry.";
+          return "A category or tracker is missing or still in use. Check the linked expenses and retry.";
         if (error.code?.startsWith("22") || error.code === "23514")
           return "The database rejected this entry. Check the value and retry.";
         throw error;
@@ -180,6 +181,8 @@ export function useJournal(uid: string | undefined) {
     issue,
     syncing,
     data: visibleData(state),
+    attach: (items: Expense[], id: string) =>
+      update(attachExpenses(uid!, items, id)),
     save: (
       table: keyof Data,
       row: Row,

@@ -175,7 +175,9 @@ function Icon({
   const C = (Icons as any)[name] || Icons.Shapes;
   return <C size={size} strokeWidth={1.8} {...rest} />;
 }
+import { TrackerPage } from "./TrackerPage";
 const empty: Data = {
+  trackers: [],
   categories: [],
   expenses: [],
   budgets: [],
@@ -186,6 +188,7 @@ function App() {
     [authReady, setAuthReady] = useState(!db || !!session),
     [demo, setDemo] = useState(!db),
     [sample, setData] = useState<Data>(empty),
+    [selected, setSelected] = useState(""),
     [page, setPage] = useState("Overview"),
     [month, setMonth] = useState(dayKey().slice(0, 7)),
     [modal, setModal] = useState<{ type: string; item?: any } | null>(null),
@@ -201,6 +204,29 @@ function App() {
   const live = !!db && !demo && !!uid;
   const tracker = useJournal(live ? uid : undefined);
   const data = demo ? sample : tracker.data;
+  const activeTrip =
+    page === "Trackers"
+      ? data.trackers.find((t) => t.id === selected)
+      : undefined;
+  async function attach(items: Expense[]) {
+    if (!activeTrip) return;
+    setBusy(true);
+    try {
+      if (live) await tracker.attach(items, activeTrip.id);
+      else
+        setData((prev) => ({
+          ...prev,
+          expenses: prev.expenses.map((r) =>
+            items.some((i) => i.id === r.id)
+              ? { ...r, tracker_id: activeTrip.id }
+              : r,
+          ),
+        }));
+      setNotice("Added to " + activeTrip.name);
+    } finally {
+      setBusy(false);
+    }
+  }
   const loading = demo ? sampleLoading : !tracker.state.checked;
   const pending = tracker.state.queue.length;
   const review = tracker.state.queue.some((e) => e.problem);
@@ -262,10 +288,11 @@ function App() {
   useEffect(() => {
     if (!demo) return;
     try {
-      setData(
-        JSON.parse(localStorage.getItem("penny-demo-v1") || "null") ||
-          demoData(),
-      );
+      setData({
+        trackers: [],
+        ...(JSON.parse(localStorage.getItem("penny-demo-v1") || "null") ||
+          demoData()),
+      });
     } catch {
       setData(demoData());
     }
@@ -303,6 +330,7 @@ function App() {
             : [...prev[table].filter((r: any) => r.id !== record.id), record],
         }));
       }
+      if (table === "trackers") setSelected(remove ? "" : record.id);
       setModal(null);
       setNotice(
         live
@@ -356,14 +384,22 @@ function App() {
     .filter(
       (r) =>
         (filter === "all" || r.category_id === filter) &&
-        `${r.title} ${r.note} ${r.payment}`
+        `${r.title} ${r.note} ${r.payment} ${data.trackers.find((t) => t.id === r.tracker_id)?.name ?? ""}`
           .toLowerCase()
           .includes(search.toLowerCase()),
     )
     .sort((a, b) => b.date.localeCompare(a.date));
   function exportCSV() {
     const out = [
-      ["Date", "Description", "Category", "Amount (INR)", "Payment", "Notes"],
+      [
+        "Date",
+        "Description",
+        "Category",
+        "Amount (INR)",
+        "Payment",
+        "Notes",
+        "Tracker",
+      ],
       ...data.expenses
         .slice()
         .sort((a, b) => b.date.localeCompare(a.date))
@@ -375,6 +411,7 @@ function App() {
           (r.amount / 100).toFixed(2),
           r.payment,
           r.note,
+          data.trackers.find((t) => t.id === r.tracker_id)?.name || "",
         ]),
     ]
       .map((row) => row.map(csvCell).join(","))
@@ -434,6 +471,7 @@ function App() {
             "Overview",
             "Transactions",
             "Insights",
+            "Trackers",
             "Categories",
             "Recurring",
           ].map((p, i) => (
@@ -452,6 +490,7 @@ function App() {
                     "LayoutDashboard",
                     "ArrowLeftRight",
                     "ChartNoAxesCombined",
+                    "Plane",
                     "Shapes",
                     "Repeat2",
                   ][i]
@@ -539,41 +578,54 @@ function App() {
           )}
           <section
             className={
-              page === "Insights" ? "heading insights-heading" : "heading"
+              ["Insights", "Trackers"].includes(page)
+                ? "heading insights-heading"
+                : "heading"
             }
           >
             <div>
               <p className="eyebrow">MAKE ROOM FOR WHAT MATTERS</p>
               <h1>
-                {page === "Overview"
-                  ? "Your spending, understood."
-                  : page === "Insights"
-                    ? "A little perspective."
-                    : page === "Transactions"
-                      ? "Every little expense."
-                      : page === "Categories"
-                        ? "Everything in its place."
-                        : "The regular things."}
+                {page === "Trackers"
+                  ? (activeTrip?.name ?? "Trackers")
+                  : page === "Overview"
+                    ? "Your spending, understood."
+                    : page === "Insights"
+                      ? "A little perspective."
+                      : page === "Transactions"
+                        ? "Every little expense."
+                        : page === "Categories"
+                          ? "Everything in its place."
+                          : "The regular things."}
               </h1>
               <p className="subtitle">
-                {page === "Overview"
-                  ? "A clear picture of where your money goes."
-                  : page === "Insights"
-                    ? "Spot patterns. Find balance. Make intentional choices."
-                    : page === "Categories"
-                      ? "Make your categories feel like you."
-                      : page === "Recurring"
-                        ? "Monthly payments, remembered for you."
-                        : "Your spending story, one entry at a time."}
+                {page === "Trackers"
+                  ? "Group expenses for a trip or project. Each purchase still counts once in your monthly spending."
+                  : page === "Overview"
+                    ? "A clear picture of where your money goes."
+                    : page === "Insights"
+                      ? "Spot patterns. Find balance. Make intentional choices."
+                      : page === "Categories"
+                        ? "Make your categories feel like you."
+                        : page === "Recurring"
+                          ? "Monthly payments, remembered for you."
+                          : "Your spending story, one entry at a time."}
               </p>
             </div>
             <button
               className="primary"
               disabled={loading}
-              onClick={() => setModal({ type: "expense" })}
+              onClick={() =>
+                setModal({
+                  type:
+                    page === "Trackers" && !activeTrip ? "tracker" : "expense",
+                })
+              }
             >
               <Icon name="Plus" size={19} />
-              Add expense
+              {page === "Trackers" && !activeTrip
+                ? "New tracker"
+                : "Add expense"}
             </button>
           </section>
           {error && (
@@ -630,6 +682,17 @@ function App() {
             <div className="empty">Loading your spending…</div>
           ) : (
             <>
+              {page === "Trackers" && (
+                <TrackerPage
+                  key={activeTrip?.id ?? "list"}
+                  data={data}
+                  active={activeTrip}
+                  select={setSelected}
+                  edit={(type, item) => setModal({ type, item })}
+                  attach={attach}
+                  busy={busy}
+                />
+              )}
               {page === "Insights" && <Heatmap month={month} data={data} />}
               {["Overview", "Insights"].includes(page) && (
                 <>
@@ -1021,6 +1084,13 @@ function App() {
                               <strong>{r.title}</strong>
                               <small>
                                 {r.payment}
+                                {r.tracker_id &&
+                                data.trackers.some((t) => t.id === r.tracker_id)
+                                  ? " · " +
+                                    data.trackers.find(
+                                      (t) => t.id === r.tracker_id,
+                                    )?.name
+                                  : ""}
                                 {r.note ? " · " + r.note : ""}
                               </small>
                             </span>
@@ -1160,6 +1230,7 @@ function App() {
           "Overview",
           "Transactions",
           "Insights",
+          "Trackers",
           "Categories",
           "Recurring",
         ].map((p, i) => (
@@ -1174,6 +1245,7 @@ function App() {
                   "LayoutDashboard",
                   "ArrowLeftRight",
                   "ChartNoAxesCombined",
+                  "Plane",
                   "Shapes",
                   "Repeat2",
                 ][i]
@@ -1185,6 +1257,7 @@ function App() {
       </nav>
       {modal && (
         <Modal
+          defaultTracker={activeTrip?.id}
           modal={modal}
           data={data}
           month={month}
@@ -1216,6 +1289,7 @@ function App() {
   );
 }
 function Modal({
+  defaultTracker,
   modal,
   data,
   month,
@@ -1232,16 +1306,23 @@ function Modal({
 }: any) {
   const item = modal.item;
   const type = modal.type;
+  const [trip, setTrip] = useState(
+    item ? (item.tracker_id ?? "") : (defaultTracker ?? ""),
+  );
   const [title, setTitle] = useState(item?.title || item?.name || ""),
     [amount, setAmount] = useState(
-      item?.amount
-        ? String(item.amount / 100)
-        : type === "budget"
-          ? String(
-              (data.budgets.find((b: any) => b.month === month)?.amount || 0) /
-                100 || "",
-            )
-          : "",
+      type === "tracker"
+        ? item?.budget
+          ? String(item.budget / 100)
+          : ""
+        : item?.amount
+          ? String(item.amount / 100)
+          : type === "budget"
+            ? String(
+                (data.budgets.find((b: any) => b.month === month)?.amount ||
+                  0) / 100 || "",
+              )
+            : "",
     ),
     [category, setCategory] = useState(
       item?.category_id || data.categories[0]?.id || "",
@@ -1289,7 +1370,22 @@ function Modal({
     e.preventDefault();
     try {
       const id = item?.id || crypto.randomUUID();
-      if (type === "category") {
+      if (type === "tracker") {
+        if (!title.trim()) throw Error("Give your tracker a name.");
+        if (
+          data.trackers.some(
+            (t: any) =>
+              t.id !== id &&
+              t.name.toLowerCase() === title.trim().toLowerCase(),
+          )
+        )
+          throw Error("You already have a tracker with this name.");
+        await onSave("trackers", {
+          id,
+          name: title.trim(),
+          budget: amount.trim() ? moneyToPaise(amount) : null,
+        });
+      } else if (type === "category") {
         if (!title.trim()) throw new Error("Give your category a name.");
         if (
           data.categories.some(
@@ -1325,7 +1421,7 @@ function Modal({
                 day_of_month: Number(date.slice(-2)),
                 active,
               }
-            : { ...base, date, note: note.trim() },
+            : { ...base, date, note: note.trim(), tracker_id: trip || null },
         );
       }
     } catch (e: any) {
@@ -1352,7 +1448,7 @@ function Modal({
               ? "My account"
               : type === "budget"
                 ? "Monthly budget"
-                : `${item ? "Edit" : "New"} ${type === "expense" ? "expense" : type === "category" ? "category" : "recurring expense"}`}
+                : `${item ? "Edit" : "New"} ${type === "expense" ? "expense" : type === "tracker" ? "tracker" : type === "category" ? "category" : "recurring expense"}`}
           </h2>
           <button aria-label="Close dialog" disabled={busy} onClick={onClose}>
             <Icon name="X" />
@@ -1398,7 +1494,11 @@ function Modal({
           <form onSubmit={submit}>
             {type !== "budget" && (
               <label>
-                {type === "category" ? "Category name" : "Description"}
+                {type === "tracker"
+                  ? "Tracker name"
+                  : type === "category"
+                    ? "Category name"
+                    : "Description"}
                 <input
                   autoFocus
                   maxLength={100}
@@ -1406,9 +1506,11 @@ function Modal({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder={
-                    type === "category"
-                      ? "e.g. Coffee runs"
-                      : "e.g. Lunch with friends"
+                    type === "tracker"
+                      ? "e.g. Weekend getaway"
+                      : type === "category"
+                        ? "e.g. Coffee runs"
+                        : "e.g. Lunch with friends"
                   }
                 />
               </label>
@@ -1450,16 +1552,23 @@ function Modal({
             ) : (
               <>
                 <label>
-                  Amount (₹)
+                  {type === "tracker"
+                    ? "Total budget (₹) · optional"
+                    : "Amount (₹)"}
                   <input
-                    required
+                    required={type !== "tracker"}
                     inputMode="decimal"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                     placeholder="0.00"
                   />
                 </label>
-                {type === "budget" ? (
+                {type === "tracker" ? (
+                  <p className="inline-note">
+                    This budget covers the whole tracker, even across months.
+                    Your monthly budget stays the same.
+                  </p>
+                ) : type === "budget" ? (
                   <p className="inline-note">
                     Your spending limit for {niceMonth(month)}. Change it any
                     time.
@@ -1504,6 +1613,22 @@ function Modal({
                         )}
                       </select>
                     </label>
+                    {type === "expense" && data.trackers.length > 0 && (
+                      <label>
+                        Tracker
+                        <select
+                          value={trip}
+                          onChange={(e) => setTrip(e.target.value)}
+                        >
+                          <option value="">No tracker</option>
+                          {data.trackers.map((t: any) => (
+                            <option key={t.id} value={t.id}>
+                              {t.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                     {type === "recurring" ? (
                       <>
                         <label className="check">
@@ -1562,16 +1687,29 @@ function Modal({
                       );
                       return;
                     }
+                    if (
+                      type === "tracker" &&
+                      data.expenses.some(
+                        (e: Expense) => e.tracker_id === item.id,
+                      )
+                    ) {
+                      onError(
+                        "Remove the expenses from this tracker first. Edit each expense and choose No tracker.",
+                      );
+                      return;
+                    }
                     if (!confirm) {
                       setConfirm(true);
                       return;
                     }
                     onSave(
-                      type === "category"
-                        ? "categories"
-                        : type === "recurring"
-                          ? "recurring"
-                          : "expenses",
+                      type === "tracker"
+                        ? "trackers"
+                        : type === "category"
+                          ? "categories"
+                          : type === "recurring"
+                            ? "recurring"
+                            : "expenses",
                       item,
                       true,
                     );
