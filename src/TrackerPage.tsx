@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { Plane, ChevronRight, ArrowLeft, Pencil, ListPlus } from "lucide-react";
+import {
+  Plane,
+  ChevronRight,
+  ArrowLeft,
+  Pencil,
+  ListPlus,
+  Trash2,
+} from "lucide-react";
+import type { ReactNode } from "react";
 import type { Tracker, Expense, Data } from "./data";
 import { summarize } from "./domain.mjs";
 import "./trackers.css";
@@ -13,6 +21,85 @@ const date = (d: string) =>
     year: "numeric",
   });
 const newest = (a: Expense, b: Expense) => b.date.localeCompare(a.date);
+
+export function ExpenseLine({
+  expense,
+  remove,
+  children,
+}: {
+  expense: Expense;
+  remove?: () => void;
+  children: ReactNode;
+}) {
+  if (!remove) return <>{children}</>;
+  return (
+    <div className="expense-line">
+      {children}
+      <button
+        className="expense-trash"
+        title="Delete expense"
+        aria-label={"Delete " + expense.title + " · " + money(expense.amount)}
+        onClick={remove}
+      >
+        <Trash2 size={17} />
+      </button>
+    </div>
+  );
+}
+
+export function TrackerTotals({
+  rows,
+  trackers,
+  month,
+  open,
+}: {
+  rows: Expense[];
+  trackers: Tracker[];
+  month: string;
+  open: (id: string) => void;
+}) {
+  const groups = new Map<string, { amount: number; count: number }>();
+  let other = 0,
+    tracked = 0;
+  for (const row of rows) {
+    if (!row.tracker_id) {
+      other += row.amount;
+      continue;
+    }
+    const group = groups.get(row.tracker_id) ?? { amount: 0, count: 0 };
+    group.count++;
+    group.amount += row.amount;
+    tracked += row.amount;
+    groups.set(row.tracker_id, group);
+  }
+  if (!groups.size) return null;
+  return (
+    <section className="card tracker-totals">
+      <h2>Included in {month} spending</h2>
+      <p>
+        {money(other)} outside trackers + {money(tracked)} in trackers ={" "}
+        <strong>{money(other + tracked)} total</strong>
+      </p>
+      {[...groups].map(([id, group]) => {
+        const trip = trackers.find((t) => t.id === id);
+        return (
+          <button key={id} disabled={!trip} onClick={() => open(id)}>
+            <Plane size={18} />
+            <span>
+              {trip?.name ?? "Tracker"}
+              <small>
+                {group.count} {group.count === 1 ? "expense" : "expenses"} this
+                month
+              </small>
+            </span>
+            <b>{money(group.amount)}</b>
+            <ChevronRight size={16} />
+          </button>
+        );
+      })}
+    </section>
+  );
+}
 
 function Spending({ trip, total }: { trip: Tracker; total: number }) {
   const cap = trip.budget;
@@ -93,8 +180,8 @@ export function TrackerPage({
             <Plane size={32} />
             <h2>Plan your first tracker</h2>
             <p>
-              Start with a name like “Weekend getaway”. You can add
-              purchases from your history or record new ones here.
+              Start with a name like “Weekend getaway”. You can add purchases
+              from your history or record new ones here.
             </p>
             <button className="secondary" onClick={() => edit("tracker")}>
               Create your first tracker
@@ -215,36 +302,41 @@ export function TrackerPage({
         )}
         <div className={pick ? "pick-list" : ""}>
           {list.map((e) => (
-            <button
-              disabled={busy}
+            <ExpenseLine
               key={e.id}
-              className="trip-row"
-              aria-pressed={pick ? chosen.includes(e.id) : undefined}
-              onClick={() =>
-                pick
-                  ? setChosen((ids) =>
-                      ids.includes(e.id)
-                        ? ids.filter((id) => id !== e.id)
-                        : [...ids, e.id],
-                    )
-                  : edit("expense", e)
-              }
+              expense={e}
+              remove={pick ? undefined : () => edit("deleteExpense", e)}
             >
-              {pick && (
-                <span className="trip-check">
-                  {chosen.includes(e.id) ? "✓" : ""}
+              <button
+                disabled={busy}
+                className="trip-row"
+                aria-pressed={pick ? chosen.includes(e.id) : undefined}
+                onClick={() =>
+                  pick
+                    ? setChosen((ids) =>
+                        ids.includes(e.id)
+                          ? ids.filter((id) => id !== e.id)
+                          : [...ids, e.id],
+                      )
+                    : edit("expense", e)
+                }
+              >
+                {pick && (
+                  <span className="trip-check">
+                    {chosen.includes(e.id) ? "✓" : ""}
+                  </span>
+                )}
+                <span>
+                  {e.title}
+                  <small>
+                    {date(e.date)} ·{" "}
+                    {data.categories.find((c) => c.id === e.category_id)?.name}
+                  </small>
                 </span>
-              )}
-              <span>
-                {e.title}
-                <small>
-                  {date(e.date)} ·{" "}
-                  {data.categories.find((c) => c.id === e.category_id)?.name}
-                </small>
-              </span>
-              <b>{money(e.amount)}</b>
-              {!pick && <ChevronRight size={16} />}
-            </button>
+                <b>{money(e.amount)}</b>
+                {!pick && <Pencil size={16} />}
+              </button>
+            </ExpenseLine>
           ))}
         </div>
         {!list.length && (

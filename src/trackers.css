@@ -178,3 +178,105 @@
     gap: 6px;
   }
 }
+.tracker-totals {
+  margin: 0 0 20px;
+  padding: 20px 24px;
+}
+.tracker-totals h2 {
+  font-size: 17px;
+  margin: 0;
+}
+.tracker-totals p,
+.tracker-totals small {
+  color: var(--subtle, #496456);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.tracker-totals p {
+  margin: 6px 0 14px;
+}
+.tracker-totals button {
+  width: 100%;
+  border-top: 1px solid var(--control-border);
+  padding: 14px 0 0;
+  gap: 12px;
+  text-align: left;
+}
+.tracker-totals button + button {
+  margin-top: 12px;
+}
+.tracker-totals button span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.tracker-totals small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+}
+.tracker-totals svg {
+  color: var(--curve);
+}
+.expense-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px;
+  align-items: center;
+  border-bottom: 1px solid var(--control-border);
+}
+.expense-line:last-child {
+  border: 0;
+}
+.expense-line .expense-row,
+.expense-line .trip-row {
+  padding-right: 4px;
+  border: 0;
+}
+.expense-line .expense-trash {
+  height: 44px;
+  width: 44px;
+  border-radius: 12px;
+  color: #ad4536;
+}
+[data-theme="dark"] .expense-trash {
+  color: #ffae9d;
+}
+.expense-trash:hover {
+  background: #d45c481a;
+}
+.transactions .table-head {
+  padding-right: 52px;
+}
+.modal-actions {
+  flex-wrap: wrap;
+}
+.delete-confirm {
+  overflow-wrap: anywhere;
+}
+.delete-confirm p {
+  line-height: 1.5;
+  font-size: 14px;
+}
+.modal .delete-confirm .delete-final {
+  background: #a7372b;
+  color: white;
+}
+@media (max-width: 650px) {
+  .tracker-totals {
+    padding: 16px;
+  }
+  .modal-actions .danger {
+    order: 3;
+    width: 100%;
+    height: 44px;
+    border-top: 1px solid var(--control-border);
+  }
+  .expense-line .expense-title > span:last-child {
+    min-width: 0;
+  }
+  .expense-line .expense-title strong,
+  .expense-line .expense-title small {
+    overflow-wrap: anywhere;
+  }
+}

@@ -175,7 +175,7 @@ function Icon({
   const C = (Icons as any)[name] || Icons.Shapes;
   return <C size={size} strokeWidth={1.8} {...rest} />;
 }
-import { TrackerPage } from "./TrackerPage";
+import { TrackerPage, ExpenseLine, TrackerTotals } from "./TrackerPage";
 const empty: Data = {
   trackers: [],
   categories: [],
@@ -183,7 +183,7 @@ const empty: Data = {
   budgets: [],
   recurring: [],
 };
-function App() {
+export function App() {
   const [session, setSession] = useState<any>(readOffline),
     [authReady, setAuthReady] = useState(!db || !!session),
     [demo, setDemo] = useState(!db),
@@ -333,13 +333,17 @@ function App() {
       if (table === "trackers") setSelected(remove ? "" : record.id);
       setModal(null);
       setNotice(
-        live
-          ? online
-            ? "Saved on this device"
-            : "Saved offline · sync pending"
-          : remove
-            ? "Deleted successfully"
-            : "Saved successfully",
+        remove && table === "expenses"
+          ? live && !online
+            ? "Deleted offline · sync pending"
+            : "Expense deleted"
+          : live
+            ? online
+              ? "Saved on this device"
+              : "Saved offline · sync pending"
+            : remove
+              ? "Deleted successfully"
+              : "Saved successfully",
       );
     } catch (e: any) {
       setError(e.message);
@@ -383,10 +387,11 @@ function App() {
   const visible = (allTime && page === "Transactions" ? data.expenses : rows)
     .filter(
       (r) =>
-        (filter === "all" || r.category_id === filter) &&
-        `${r.title} ${r.note} ${r.payment} ${data.trackers.find((t) => t.id === r.tracker_id)?.name ?? ""}`
-          .toLowerCase()
-          .includes(search.toLowerCase()),
+        page !== "Transactions" ||
+        ((filter === "all" || r.category_id === filter) &&
+          `${r.title} ${r.note} ${r.payment} ${data.trackers.find((t) => t.id === r.tracker_id)?.name ?? ""}`
+            .toLowerCase()
+            .includes(search.toLowerCase())),
     )
     .sort((a, b) => b.date.localeCompare(a.date));
   function exportCSV() {
@@ -775,6 +780,17 @@ function App() {
                       )}
                     </article>
                   </section>
+                  {page === "Overview" && (
+                    <TrackerTotals
+                      rows={rows}
+                      trackers={data.trackers}
+                      month={niceMonth(month)}
+                      open={(id) => {
+                        setSelected(id);
+                        setPage("Trackers");
+                      }}
+                    />
+                  )}
                   <section className="chart-grid">
                     <article className="card trend">
                       <div className="card-head">
@@ -1009,7 +1025,12 @@ function App() {
                     {page === "Overview" ? (
                       <button
                         className="text-button"
-                        onClick={() => setPage("Transactions")}
+                        onClick={() => {
+                          setFilter("all");
+                          setSearch("");
+                          setAllTime(false);
+                          setPage("Transactions");
+                        }}
                       >
                         View all expenses
                       </button>
@@ -1065,52 +1086,65 @@ function App() {
                         (c) => c.id === r.category_id,
                       );
                       return (
-                        <button
-                          className="expense-row"
+                        <ExpenseLine
                           key={r.id}
-                          onClick={() => setModal({ type: "expense", item: r })}
+                          expense={r}
+                          remove={() =>
+                            setModal({ type: "deleteExpense", item: r })
+                          }
                         >
-                          <span className="expense-title">
-                            <span
-                              className="category-icon"
-                              style={{
-                                background: c?.color + "18",
-                                color: c?.color,
-                              }}
-                            >
-                              <Icon name={c?.icon || "Shapes"} />
+                          <button
+                            className="expense-row"
+                            aria-label={
+                              "Edit " + r.title + " · " + fmt(r.amount)
+                            }
+                            onClick={() =>
+                              setModal({ type: "expense", item: r })
+                            }
+                          >
+                            <span className="expense-title">
+                              <span
+                                className="category-icon"
+                                style={{
+                                  background: c?.color + "18",
+                                  color: c?.color,
+                                }}
+                              >
+                                <Icon name={c?.icon || "Shapes"} />
+                              </span>
+                              <span>
+                                <strong>{r.title}</strong>
+                                <small>
+                                  {r.payment}
+                                  {r.tracker_id &&
+                                  data.trackers.some(
+                                    (t) => t.id === r.tracker_id,
+                                  )
+                                    ? " · " +
+                                      data.trackers.find(
+                                        (t) => t.id === r.tracker_id,
+                                      )?.name
+                                    : ""}
+                                  {r.note ? " · " + r.note : ""}
+                                </small>
+                              </span>
                             </span>
-                            <span>
-                              <strong>{r.title}</strong>
-                              <small>
-                                {r.payment}
-                                {r.tracker_id &&
-                                data.trackers.some((t) => t.id === r.tracker_id)
-                                  ? " · " +
-                                    data.trackers.find(
-                                      (t) => t.id === r.tracker_id,
-                                    )?.name
-                                  : ""}
-                                {r.note ? " · " + r.note : ""}
-                              </small>
+                            <span className="category-pill">
+                              {c?.name || "Other"}
                             </span>
-                          </span>
-                          <span className="category-pill">
-                            {c?.name || "Other"}
-                          </span>
-                          <span className="date">
-                            {new Date(r.date + "T12:00:00").toLocaleDateString(
-                              "en-IN",
-                              {
+                            <span className="date">
+                              {new Date(
+                                r.date + "T12:00:00",
+                              ).toLocaleDateString("en-IN", {
                                 day: "numeric",
                                 month: "short",
                                 year: allTime ? "numeric" : undefined,
-                              },
-                            )}
-                          </span>
-                          <strong className="amount">{fmt(r.amount)}</strong>
-                          <Icon name="MoreHorizontal" size={17} />
-                        </button>
+                              })}
+                            </span>
+                            <strong className="amount">{fmt(r.amount)}</strong>
+                            <Icon name="Pencil" size={16} />
+                          </button>
+                        </ExpenseLine>
                       );
                     },
                   )}
@@ -1444,17 +1478,58 @@ function Modal({
       >
         <div className="modal-header">
           <h2 id="dialog-title">
-            {type === "account"
-              ? "My account"
-              : type === "budget"
-                ? "Monthly budget"
-                : `${item ? "Edit" : "New"} ${type === "expense" ? "expense" : type === "tracker" ? "tracker" : type === "category" ? "category" : "recurring expense"}`}
+            {type === "deleteExpense" || (type === "expense" && confirm)
+              ? "Delete expense?"
+              : type === "account"
+                ? "My account"
+                : type === "budget"
+                  ? "Monthly budget"
+                  : `${item ? "Edit" : "New"} ${type === "expense" ? "expense" : type === "tracker" ? "tracker" : type === "category" ? "category" : "recurring expense"}`}
           </h2>
           <button aria-label="Close dialog" disabled={busy} onClick={onClose}>
             <Icon name="X" />
           </button>
         </div>
-        {type === "account" ? (
+        {type === "deleteExpense" || (type === "expense" && confirm) ? (
+          <div className="delete-confirm">
+            <strong>
+              {item.title} · {fmt(item.amount)}
+            </strong>
+            <p>
+              {new Date(item.date + "T12:00:00").toLocaleDateString("en-IN", {
+                dateStyle: "medium",
+              })}
+            </p>
+            <p>
+              This removes the expense from your history, monthly total
+              {item.tracker_id ? " and tracker" : ""} on all synced devices. You
+              can’t undo this.
+            </p>
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="modal-actions">
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={() =>
+                  type === "expense" ? setConfirm(false) : onClose()
+                }
+              >
+                Cancel
+              </button>
+              <button
+                className="primary delete-final"
+                disabled={busy}
+                onClick={() => onSave("expenses", item, true)}
+              >
+                {busy ? "Deleting…" : "Delete expense"}
+              </button>
+            </div>
+          </div>
+        ) : type === "account" ? (
           <div className="account">
             <p className="account-email">
               {live
@@ -1715,7 +1790,11 @@ function Modal({
                     );
                   }}
                 >
-                  {confirm ? "Confirm deletion" : "Delete"}
+                  {type === "expense"
+                    ? "Delete expense"
+                    : confirm
+                      ? "Confirm deletion"
+                      : "Delete"}
                 </button>
               )}
               <button
@@ -1738,4 +1817,5 @@ function Modal({
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+const root = document.getElementById("root");
+if (root) createRoot(root).render(<App />);
